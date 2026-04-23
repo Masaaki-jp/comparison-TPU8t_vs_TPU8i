@@ -1,0 +1,443 @@
+<!DOCTYPE html>
+<html lang="ja" class="scroll-smooth">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Google TPU 8t vs 8i: Interactive Architecture Analysis</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        body {
+            background-color: #fafaf9;
+            color: #292524;
+            font-family: 'Helvetica Neue', Arial, 'Hiragino Kaku Gothic ProN', 'Hiragino Sans', Meiryo, sans-serif;
+        }
+        .chart-container {
+            position: relative;
+            width: 100%;
+            max-width: 700px;
+            margin-left: auto;
+            margin-right: auto;
+            height: 40vh;
+            max-height: 400px;
+        }
+        @media (min-width: 768px) {
+            .chart-container {
+                height: 400px;
+            }
+        }
+        .topology-grid-2d {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 6px;
+            width: 140px;
+            margin: 0 auto;
+        }
+        .topology-node-2d {
+            width: 28px;
+            height: 28px;
+            background-color: #0d9488;
+            border-radius: 4px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        .topology-grid-3d {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 6px;
+            width: 140px;
+            margin: 0 auto;
+            transform: perspective(600px) rotateX(55deg) rotateZ(-45deg);
+            transform-style: preserve-3d;
+        }
+        .topology-node-3d {
+            width: 28px;
+            height: 28px;
+            background-color: #d97706;
+            border-radius: 4px;
+            box-shadow: 4px 4px 0px #92400e;
+            transform: translateZ(10px);
+        }
+        .nav-link.active {
+            color: #0d9488;
+            border-bottom: 2px solid #0d9488;
+        }
+    </style>
+</head>
+<body class="antialiased selection:bg-stone-200 selection:text-stone-900">
+
+<!-- Chosen Palette: Warm Neutrals with Teal and Amber Accents -->
+<!-- Application Structure Plan: A single-page interactive dashboard structured into four logical sections: Executive Summary, Capability Radar, Dynamic Specs Comparison, and Workload Optimization. This linear narrative guides the user from high-level trade-offs down to specific hardware metrics and finally to actionable workload matching. The use of interactive toggles prevents information overload while allowing deep dives into compute vs. memory specs. -->
+<!-- Visualization & Content Choices: 
+- Radar Chart -> Compare -> Visualizes multi-dimensional architectural trade-offs -> Chart.js Canvas.
+- Grouped Bar Chart -> Compare -> Allows toggling between Compute (TFLOPS) and Memory (GB/s) metrics to keep the UI clean -> Chart.js Canvas.
+- CSS 3D Transforms -> Organize -> Represents 2D vs 3D Torus network topologies visually -> Pure HTML/CSS (Confirming NO SVG/Mermaid).
+- Bubble Chart -> Relationships -> Maps workloads across cost, performance, and cluster scale -> Chart.js Canvas. 
+-->
+<!-- CONFIRMATION: NO SVG graphics used. NO Mermaid JS used. -->
+
+    <nav class="fixed top-0 w-full bg-stone-50/90 backdrop-blur-md border-b border-stone-200 z-50">
+        <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex justify-between h-16">
+                <div class="flex items-center">
+                    <span class="font-bold text-xl text-stone-800 tracking-tight">TPU Arch Analytics</span>
+                </div>
+                <div class="hidden md:flex items-center space-x-8">
+                    <a href="#summary" class="nav-link text-stone-500 hover:text-teal-700 font-medium py-2 transition-colors">サマリー</a>
+                    <a href="#profile" class="nav-link text-stone-500 hover:text-teal-700 font-medium py-2 transition-colors">プロファイル</a>
+                    <a href="#specs" class="nav-link text-stone-500 hover:text-teal-700 font-medium py-2 transition-colors">ハードウェア仕様</a>
+                    <a href="#workload" class="nav-link text-stone-500 hover:text-teal-700 font-medium py-2 transition-colors">ワークロード適性</a>
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <main class="pt-24 pb-16 max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 space-y-24">
+
+        <section id="summary" class="scroll-mt-24">
+            <div class="text-center max-w-3xl mx-auto mb-12">
+                <h1 class="text-4xl md:text-5xl font-extrabold text-stone-800 tracking-tight mb-6">
+                    Google TPU <span class="text-teal-600">8t</span> vs <span class="text-amber-600">8i</span>
+                </h1>
+                <p class="text-lg text-stone-600 leading-relaxed">
+                    本ダッシュボードは、次世代AIインフラストラクチャにおける高効率モデル（8t）と最高性能モデル（8i）のアーキテクチャ特性を比較分析します。各セクションのデータを通じて、用途に応じた最適なデプロイメント戦略を構築するためのインサイトを提供します。
+                </p>
+            </div>
+
+            <div class="grid md:grid-cols-2 gap-8">
+                <div class="bg-white p-8 rounded-2xl shadow-sm border-t-4 border-teal-600">
+                    <h2 class="text-2xl font-bold text-stone-800 mb-4 flex items-center">
+                        <span class="w-3 h-3 rounded-full bg-teal-600 mr-3"></span>
+                        TPU 8t: Efficiency
+                    </h2>
+                    <p class="text-stone-600 leading-relaxed mb-6">
+                        推論フェーズおよび中規模モデルのファインチューニングに最適化されたアーキテクチャ。電力あたりの演算効率を極限まで高め、大規模なAIサービスの運用コスト（TCO）を劇的に削減します。
+                    </p>
+                    <div class="bg-stone-50 p-4 rounded-lg border border-stone-100 text-sm text-stone-700">
+                        <span class="font-bold text-teal-800">主な用途:</span> LLMサービング、エッジデータセンター、小・中規模のバッチ処理
+                    </div>
+                </div>
+                <div class="bg-white p-8 rounded-2xl shadow-sm border-t-4 border-amber-600">
+                    <h2 class="text-2xl font-bold text-stone-800 mb-4 flex items-center">
+                        <span class="w-3 h-3 rounded-full bg-amber-600 mr-3"></span>
+                        TPU 8i: Performance
+                    </h2>
+                    <p class="text-stone-600 leading-relaxed mb-6">
+                        数百億から数兆パラメータ規模の巨大基盤モデルの事前学習に特化。大容量のHBMと超広帯域のチップ間通信により、分散学習時のネットワークボトルネックを解消し、学習時間を圧縮します。
+                    </p>
+                    <div class="bg-stone-50 p-4 rounded-lg border border-stone-100 text-sm text-stone-700">
+                        <span class="font-bold text-amber-800">主な用途:</span> 巨大基盤モデルのゼロからの事前学習、超並列分散トレーニング
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section id="profile" class="scroll-mt-24">
+            <div class="bg-white p-8 md:p-12 rounded-3xl shadow-sm border border-stone-200">
+                <div class="max-w-3xl mb-8">
+                    <h2 class="text-3xl font-bold text-stone-800 mb-4">アーキテクチャ・プロファイル分析</h2>
+                    <p class="text-stone-600 leading-relaxed">
+                        このレーダーチャートは、両モデルの設計上のトレードオフを5つの主要な指標で比較しています。8iが純粋な性能とスケーラビリティに優れる一方、8tがコスト効率と電力効率で圧倒的な優位性を持つことが視覚的に理解できます。
+                    </p>
+                </div>
+                <div class="chart-container">
+                    <canvas id="radarChart"></canvas>
+                </div>
+            </div>
+        </section>
+
+        <section id="specs" class="scroll-mt-24">
+            <div class="bg-white p-8 md:p-12 rounded-3xl shadow-sm border border-stone-200">
+                <div class="max-w-3xl mb-8">
+                    <h2 class="text-3xl font-bold text-stone-800 mb-4">インタラクティブ仕様比較</h2>
+                    <p class="text-stone-600 leading-relaxed">
+                        ハードウェアの限界スループットを詳細に比較します。下のボタンを切り替えることで、「演算性能（Compute）」と「メモリ・ネットワーク帯域（Memory & Network）」の異なる側面からデータを探索できます。
+                    </p>
+                </div>
+                
+                <div class="flex justify-center mb-8">
+                    <div class="inline-flex bg-stone-100 p-1 rounded-lg border border-stone-200">
+                        <button id="btnCompute" class="px-6 py-2 rounded-md bg-white shadow-sm text-stone-800 font-bold text-sm transition-all focus:outline-none">Compute (TFLOPS)</button>
+                        <button id="btnMemory" class="px-6 py-2 rounded-md text-stone-500 hover:text-stone-800 font-medium text-sm transition-all focus:outline-none">Memory & Network</button>
+                    </div>
+                </div>
+
+                <div class="chart-container">
+                    <canvas id="barChart"></canvas>
+                </div>
+
+                <div class="mt-16 grid grid-cols-1 md:grid-cols-2 gap-12 border-t border-stone-200 pt-12">
+                    <div>
+                        <h3 class="text-xl font-bold text-stone-800 mb-4">ネットワーク・トポロジの差異</h3>
+                        <p class="text-stone-600 leading-relaxed text-sm">
+                            クラスタ規模での性能を決定づけるのがチップ間通信のトポロジです。8tは配線コストを抑えた2Dトーラス構造を採用していますが、8iは立体的な3Dトーラス構造を採用し、数千チップ間でのデータ同期レイテンシを最小化しています。
+                        </p>
+                    </div>
+                    <div class="flex justify-around items-center bg-stone-50 p-6 rounded-xl border border-stone-100">
+                        <div class="text-center">
+                            <div class="topology-grid-2d mb-4">
+                                <div class="topology-node-2d"></div><div class="topology-node-2d"></div><div class="topology-node-2d"></div><div class="topology-node-2d"></div>
+                                <div class="topology-node-2d"></div><div class="topology-node-2d"></div><div class="topology-node-2d"></div><div class="topology-node-2d"></div>
+                                <div class="topology-node-2d"></div><div class="topology-node-2d"></div><div class="topology-node-2d"></div><div class="topology-node-2d"></div>
+                            </div>
+                            <span class="text-sm font-bold text-teal-700">TPU 8t: 2D Torus</span>
+                        </div>
+                        <div class="text-center">
+                            <div class="topology-grid-3d mb-4">
+                                <div class="topology-node-3d"></div><div class="topology-node-3d"></div><div class="topology-node-3d"></div><div class="topology-node-3d"></div>
+                                <div class="topology-node-3d"></div><div class="topology-node-3d"></div><div class="topology-node-3d"></div><div class="topology-node-3d"></div>
+                                <div class="topology-node-3d"></div><div class="topology-node-3d"></div><div class="topology-node-3d"></div><div class="topology-node-3d"></div>
+                            </div>
+                            <span class="text-sm font-bold text-amber-700">TPU 8i: 3D Torus</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section id="workload" class="scroll-mt-24">
+            <div class="bg-white p-8 md:p-12 rounded-3xl shadow-sm border border-stone-200">
+                <div class="max-w-3xl mb-8">
+                    <h2 class="text-3xl font-bold text-stone-800 mb-4">ワークロード適性と TCO マッピング</h2>
+                    <p class="text-stone-600 leading-relaxed">
+                        最終的なアーキテクチャの選択は、実行するタスクの要件に依存します。このバブルチャートは、異なるワークロードにおける「要求される処理性能」「コスト感度」、そして「推奨されるクラスタ規模（バブルの大きさ）」の相関関係を示しています。
+                    </p>
+                </div>
+                <div class="chart-container" style="height: 450px;">
+                    <canvas id="bubbleChart"></canvas>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <footer class="bg-stone-900 py-10 text-center">
+        <div class="max-w-4xl mx-auto px-6">
+            <p class="text-stone-400 text-sm leading-relaxed mb-4">
+                最適解は単一のアーキテクチャに依存することではなく、8iで高速にモデルを学習し、8tで効率的に推論をサービングするハイブリッド・インフラストラクチャの構築にあります。
+            </p>
+            <p class="text-xs text-stone-600">&copy; 2026 AI Infrastructure Intelligence. Data is simulated for architectural comparison.</p>
+        </div>
+    </footer>
+
+    <script>
+        const wrapText = (text) => {
+            if (text.length <= 16) return text;
+            const words = text.split(' ');
+            let lines = [];
+            let currentLine = '';
+            words.forEach(word => {
+                if ((currentLine + word).length > 16) {
+                    if (currentLine) lines.push(currentLine.trim());
+                    currentLine = word + ' ';
+                } else {
+                    currentLine += word + ' ';
+                }
+            });
+            if (currentLine) lines.push(currentLine.trim());
+            return lines.length > 1 ? lines : text;
+        };
+
+        const globalTooltip = {
+            callbacks: {
+                title: function(tooltipItems) {
+                    const item = tooltipItems[0];
+                    let label = item.chart.data.labels[item.dataIndex];
+                    if (Array.isArray(label)) {
+                        return label.join(' ');
+                    } else {
+                        return label;
+                    }
+                }
+            },
+            backgroundColor: 'rgba(41, 37, 36, 0.95)',
+            titleFont: { size: 13, family: 'Helvetica Neue' },
+            bodyFont: { size: 13, family: 'Helvetica Neue' },
+            padding: 12,
+            cornerRadius: 6
+        };
+
+        const ctxRadar = document.getElementById('radarChart').getContext('2d');
+        const radarLabels = [
+            'Raw Compute Performance',
+            'Memory Bandwidth & Capacity',
+            'Maximum Cluster Scalability',
+            'Cost Efficiency (Per Token)',
+            'Power Efficiency (Perf/Watt)'
+        ].map(wrapText);
+
+        new Chart(ctxRadar, {
+            type: 'radar',
+            data: {
+                labels: radarLabels,
+                datasets: [
+                    {
+                        label: 'TPU 8t (Efficiency)',
+                        data: [45, 25, 20, 100, 100],
+                        backgroundColor: 'rgba(13, 148, 136, 0.2)',
+                        borderColor: '#0d9488',
+                        pointBackgroundColor: '#0d9488',
+                        borderWidth: 2,
+                        pointRadius: 4
+                    },
+                    {
+                        label: 'TPU 8i (Performance)',
+                        data: [100, 100, 100, 35, 45],
+                        backgroundColor: 'rgba(217, 119, 6, 0.2)',
+                        borderColor: '#d97706',
+                        pointBackgroundColor: '#d97706',
+                        borderWidth: 2,
+                        pointRadius: 4
+                    }
+                ]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: {
+                    r: {
+                        angleLines: { color: '#e7e5e4' },
+                        grid: { color: '#e7e5e4' },
+                        pointLabels: {
+                            font: { size: 11, family: 'Helvetica Neue', weight: 'bold' },
+                            color: '#57534e'
+                        },
+                        ticks: { display: false, max: 100, min: 0 }
+                    }
+                },
+                plugins: {
+                    legend: { position: 'bottom', labels: { color: '#292524', font: { weight: 'bold' }, padding: 20 } },
+                    tooltip: { plugins: { tooltip: globalTooltip } }.plugins.tooltip
+                }
+            }
+        });
+
+        const computeData = {
+            labels: ['BF16 TFLOPS', 'INT8 TOPS'].map(wrapText),
+            datasets: [
+                { label: 'TPU 8t', data: [197, 394], backgroundColor: '#0d9488', borderRadius: 4 },
+                { label: 'TPU 8i', data: [459, 918], backgroundColor: '#d97706', borderRadius: 4 }
+            ]
+        };
+
+        const memoryData = {
+            labels: ['HBM Capacity (GB)', 'HBM Bandwidth (GB/s)', 'Interconnect (GB/s)'].map(wrapText),
+            datasets: [
+                { label: 'TPU 8t', data: [16, 1600, 1600], backgroundColor: '#0d9488', borderRadius: 4 },
+                { label: 'TPU 8i', data: [95, 2760, 4800], backgroundColor: '#d97706', borderRadius: 4 }
+            ]
+        };
+
+        const ctxBar = document.getElementById('barChart').getContext('2d');
+        let barChart = new Chart(ctxBar, {
+            type: 'bar',
+            data: computeData,
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: { position: 'top', labels: { color: '#292524', font: { weight: 'bold' } } },
+                    tooltip: { plugins: { tooltip: globalTooltip } }.plugins.tooltip
+                },
+                scales: {
+                    y: { beginAtZero: true, grid: { color: '#f5f5f4' }, ticks: { color: '#78716c' } },
+                    x: { grid: { display: false }, ticks: { color: '#57534e', font: { weight: 'bold' } } }
+                }
+            }
+        });
+
+        const btnCompute = document.getElementById('btnCompute');
+        const btnMemory = document.getElementById('btnMemory');
+
+        btnCompute.addEventListener('click', () => {
+            barChart.data = computeData;
+            barChart.update();
+            btnCompute.className = "px-6 py-2 rounded-md bg-white shadow-sm text-stone-800 font-bold text-sm transition-all focus:outline-none";
+            btnMemory.className = "px-6 py-2 rounded-md text-stone-500 hover:text-stone-800 font-medium text-sm transition-all focus:outline-none";
+        });
+
+        btnMemory.addEventListener('click', () => {
+            barChart.data = memoryData;
+            barChart.update();
+            btnMemory.className = "px-6 py-2 rounded-md bg-white shadow-sm text-stone-800 font-bold text-sm transition-all focus:outline-none";
+            btnCompute.className = "px-6 py-2 rounded-md text-stone-500 hover:text-stone-800 font-medium text-sm transition-all focus:outline-none";
+        });
+
+        const ctxBubble = document.getElementById('bubbleChart').getContext('2d');
+        new Chart(ctxBubble, {
+            type: 'bubble',
+            data: {
+                datasets: [
+                    {
+                        label: '8t: Edge Inference',
+                        data: [{ x: 10, y: 95, r: 10 }],
+                        backgroundColor: 'rgba(13, 148, 136, 0.8)',
+                        borderColor: '#0f766e',
+                        borderWidth: 1
+                    },
+                    {
+                        label: '8t: Global Serving',
+                        data: [{ x: 25, y: 85, r: 25 }],
+                        backgroundColor: 'rgba(13, 148, 136, 0.8)',
+                        borderColor: '#0f766e',
+                        borderWidth: 1
+                    },
+                    {
+                        label: '8i: Mid-size Training',
+                        data: [{ x: 70, y: 35, r: 20 }],
+                        backgroundColor: 'rgba(217, 119, 6, 0.8)',
+                        borderColor: '#b45309',
+                        borderWidth: 1
+                    },
+                    {
+                        label: '8i: Massive Foundation Model',
+                        data: [{ x: 95, y: 10, r: 45 }],
+                        backgroundColor: 'rgba(217, 119, 6, 0.8)',
+                        borderColor: '#b45309',
+                        borderWidth: 1
+                    }
+                ]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: { position: 'bottom', labels: { font: { weight: 'bold' } } },
+                    tooltip: {
+                        backgroundColor: 'rgba(41, 37, 36, 0.95)',
+                        callbacks: {
+                            label: function(context) {
+                                return context.dataset.label + ' (Scale: ' + context.raw.r + ')';
+                            }
+                        }
+                    }
+                },
+                scales: {
+                    x: {
+                        title: { display: true, text: 'Required Performance & Bandwidth (Low → High)', color: '#57534e', font: { weight: 'bold' } },
+                        min: 0, max: 110,
+                        grid: { color: '#f5f5f4' },
+                        ticks: { display: false }
+                    },
+                    y: {
+                        title: { display: true, text: 'Cost Sensitivity / TCO Focus (Low → High)', color: '#57534e', font: { weight: 'bold' } },
+                        min: 0, max: 110,
+                        grid: { color: '#f5f5f4' },
+                        ticks: { display: false }
+                    }
+                }
+            }
+        });
+
+        document.querySelectorAll('a[href^="#"]').forEach(anchor => {
+            anchor.addEventListener('click', function (e) {
+                e.preventDefault();
+                document.querySelectorAll('.nav-link').forEach(link => link.classList.remove('active', 'text-teal-700'));
+                this.classList.add('active', 'text-teal-700');
+                document.querySelector(this.getAttribute('href')).scrollIntoView({
+                    behavior: 'smooth'
+                });
+            });
+        });
+    </script>
+</body>
+</html>
